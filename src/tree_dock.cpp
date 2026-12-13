@@ -6,7 +6,6 @@
 #include "scene_actions.h"
 #include <QColor>
 #include <QApplication>
-#include <QClipboard>
 #include <QFileDialog>
 #include <QFile>
 #include <QSaveFile>
@@ -170,6 +169,20 @@ static QIcon tintedIcon(const QIcon &src, const QColor &c)
 	p.fillRect(pm.rect(), c);
 	p.end();
 	return QIcon(pm);
+}
+
+bool AnchorModel::setData(const QModelIndex &index, const QVariant &value, int role)
+{
+	if (role == Qt::EditRole && index.isValid() && index.data(RoleKind).toInt() == RowPlan::Scene) {
+		const auto *bridge = ObsBridge::get();
+		if (!bridge || bridge->collectionGeneration() != index.data(RoleCollectionGeneration).toULongLong())
+			return false;
+
+		// Only OBS's source_rename notification may update the displayed scene name.
+		return SceneActions::rename(index.data(RoleUuid).toString(), index.data().toString(),
+					    value.toString().trimmed());
+	}
+	return QStandardItemModel::setData(index, value, role);
 }
 
 QStringList AnchorModel::mimeTypes() const
@@ -700,6 +713,7 @@ void TreeDock::rebuild()
 		auto *item = new QStandardItem(r.name);
 		item->setData(int(r.kind), RoleKind);
 		item->setData(r.uuid, RoleUuid);
+		item->setData(b->collectionGeneration(), RoleCollectionGeneration);
 		QVariantList pl;
 		for (int i : r.path)
 			pl << i;
@@ -712,7 +726,7 @@ void TreeDock::rebuild()
 		if (r.kind == RowPlan::Folder)
 			f |= Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled | Qt::ItemIsEditable;
 		else if (r.kind == RowPlan::Scene)
-			f |= Qt::ItemIsDragEnabled;
+			f |= Qt::ItemIsDragEnabled | Qt::ItemIsEditable;
 		else
 			f = Qt::ItemIsEnabled | Qt::ItemIsDropEnabled;
 		item->setFlags(f);
@@ -882,9 +896,7 @@ void TreeDock::renameCurrent()
 	if (!index.isValid() || !view_->selectionModel()->isSelected(index) ||
 	    view_->selectionModel()->selectedRows().size() != 1)
 		return;
-	if (index.data(RoleKind).toInt() == RowPlan::Scene)
-		SceneActions::rename(this, index.data(RoleUuid).toString());
-	else if (index.data(RoleKind).toInt() == RowPlan::Folder)
+	if (index.flags().testFlag(Qt::ItemIsEditable))
 		view_->edit(index);
 }
 
@@ -1238,7 +1250,6 @@ void TreeDock::onContextMenu(const QPoint &pos)
 	if (kind == RowPlan::Scene) {
 		const QString uuid = it->data(RoleUuid).toString();
 		const QString cv = it->data(RoleCanvas).toString();
-		const QString label = it->text();
 		auto *duplicate = menu.addAction(obsLabel("Duplicate", "Duplicate"));
 		duplicate->setEnabled(!locked);
 		connect(duplicate, &QAction::triggered, this, [this, context] {
@@ -1252,7 +1263,10 @@ void TreeDock::onContextMenu(const QPoint &pos)
 		renameScene->setShortcutContext(Qt::WidgetShortcut);
 		renameScene->setShortcutVisibleInContextMenu(true);
 		renameScene->setEnabled(!locked);
-		connect(renameScene, &QAction::triggered, this, [this, uuid] { SceneActions::rename(this, uuid); });
+		connect(renameScene, &QAction::triggered, this, [this, context] {
+			if (context.isValid() && !btnLayoutLock_->isChecked())
+				view_->edit(context);
+		});
 		auto *removeScene = menu.addAction(obsLabel("Remove", "Remove"));
 		removeScene->setShortcut(QKeySequence(Qt::Key_Delete));
 		removeScene->setShortcutContext(Qt::WidgetShortcut);
@@ -1278,11 +1292,10 @@ void TreeDock::onContextMenu(const QPoint &pos)
 		addOrder("Basic.MainMenu.Edit.Order.MoveToBottom", "Move to Bottom", 2);
 		menu.addSeparator();
 		sceneTools_.addMenuActions(menu, uuid, locked);
-		menu.addSeparator();
-		QAction *copy = menu.addAction(QString::fromUtf8(obs_module_text("SceneAnchor.CopyName")));
-		connect(copy, &QAction::triggered, this, [label] { QApplication::clipboard()->setText(label); });
-		if (!locked)
+		if (!locked) {
+			menu.addSeparator();
 			addColorMenu(it);
+		}
 	} else if (kind == RowPlan::Folder) {
 		const QString cv = it->data(RoleCanvas).toString();
 		const NodePath p = pathOfItem(it);

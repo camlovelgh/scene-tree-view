@@ -182,24 +182,18 @@ QString duplicate(QWidget *parent, const QString &uuid)
 	return sceneUuid(scene);
 }
 
-void rename(QWidget *parent, const QString &uuid)
+bool rename(const QString &uuid, const QString &expectedName, const QString &name)
 {
 	const CollectionGuard guard;
-	if (!guard.canCommit())
-		return;
+	if (!guard.canCommit() || name.isEmpty() || name.contains(QChar::Null) || name == expectedName)
+		return false;
 
-	const QString targetUuid = uuid;
-	const QString originalName = sceneName(getScene(targetUuid));
-	if (originalName.isEmpty())
-		return;
+	const OBSScene scene = getScene(uuid);
+	if (!scene || sceneName(scene) != expectedName || nameInUse(name, uuid) || !guard.canCommit())
+		return false;
 
-	const QString name = promptName(parent, guard, obsText("Rename"), originalName, targetUuid);
-	if (name.isEmpty())
-		return;
-
-	const OBSScene scene = getScene(targetUuid);
-	if (scene && name != sceneName(scene) && guard.canCommit())
-		obs_source_set_name(obs_scene_get_source(scene), name.toUtf8().constData());
+	obs_source_set_name(obs_scene_get_source(scene), name.toUtf8().constData());
+	return sceneName(scene) == name;
 }
 
 void remove(QWidget *parent, const QString &uuid)

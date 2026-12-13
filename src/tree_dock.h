@@ -24,12 +24,14 @@ enum AnchorRoles {
 	RoleActiveScene,
 	RoleProgramScene,
 	RoleContainsProgram,
+	RoleCollectionGeneration,
 };
 
 class AnchorModel : public QStandardItemModel {
 	Q_OBJECT
 public:
 	using QStandardItemModel::QStandardItemModel;
+	bool setData(const QModelIndex &index, const QVariant &value, int role = Qt::EditRole) override;
 	QStringList mimeTypes() const override;
 	QMimeData *mimeData(const QModelIndexList &indexes) const override;
 	bool canDropMimeData(const QMimeData *data, Qt::DropAction action, int row, int column,
