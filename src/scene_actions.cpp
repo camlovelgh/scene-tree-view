@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "scene_actions.h"
+#include "remove_confirmation.h"
 #include "obs_bridge.h"
 
 #include <QInputDialog>
@@ -196,7 +197,7 @@ bool rename(const QString &uuid, const QString &expectedName, const QString &nam
 	return sceneName(scene) == name;
 }
 
-void remove(QWidget *parent, const QString &uuid)
+void remove(QWidget *parent, const QString &uuid, bool viaDeleteKey)
 {
 	const CollectionGuard guard;
 	if (!guard.canCommit())
@@ -227,7 +228,7 @@ void remove(QWidget *parent, const QString &uuid)
 		QMessageBox::Question, title, QString(), QMessageBox::Yes | QMessageBox::No, parent);
 	dialog->setTextFormat(Qt::PlainText);
 	dialog->setText(obsText("ConfirmRemove.Text").arg(confirmedName));
-	dialog->setDefaultButton(QMessageBox::No);
+	configureRemoveConfirmation(*dialog, viaDeleteKey);
 	const int answer = dialog->exec();
 	delete dialog.data();
 	if (answer != QMessageBox::Yes || !guard.canCommit())

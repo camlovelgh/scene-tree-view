@@ -8,3 +8,7 @@ target_link_libraries(test_tree_store PRIVATE Qt6::Core)
 
 enable_testing()
 add_test(NAME tree_store COMMAND test_tree_store)
+
+add_executable(test_remove_confirmation test_remove_confirmation.cpp)
+target_link_libraries(test_remove_confirmation PRIVATE Qt6::Widgets)
+add_test(NAME remove_confirmation COMMAND test_remove_confirmation -platform minimal)

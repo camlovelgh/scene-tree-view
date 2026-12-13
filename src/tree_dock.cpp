@@ -620,10 +620,11 @@ TreeDock::TreeDock()
 		});
 	});
 
-	connect(btnRemove_, &QToolButton::clicked, this, &TreeDock::removeCurrent);
+	connect(btnRemove_, &QToolButton::clicked, this, [this] { removeCurrent(false); });
 	auto *removeShortcut = new QShortcut(QKeySequence(Qt::Key_Delete), view_);
 	removeShortcut->setContext(Qt::WidgetShortcut);
-	connect(removeShortcut, &QShortcut::activated, this, &TreeDock::removeCurrent);
+	removeShortcut->setAutoRepeat(false);
+	connect(removeShortcut, &QShortcut::activated, this, [this] { removeCurrent(true); });
 	auto *renameShortcut = new QShortcut(QKeySequence(Qt::Key_F2), view_);
 	renameShortcut->setContext(Qt::WidgetShortcut);
 	connect(renameShortcut, &QShortcut::activated, this, &TreeDock::renameCurrent);
@@ -900,13 +901,13 @@ void TreeDock::renameCurrent()
 		view_->edit(index);
 }
 
-void TreeDock::removeCurrent()
+void TreeDock::removeCurrent(bool viaDeleteKey)
 {
 	if (btnLayoutLock_->isChecked() || !ObsBridge::get()->sceneOperationsReady())
 		return;
 	const auto rows = view_->selectionModel()->selectedRows();
 	if (rows.size() == 1 && rows.front().data(RoleKind).toInt() == RowPlan::Scene)
-		SceneActions::remove(this, rows.front().data(RoleUuid).toString());
+		SceneActions::remove(this, rows.front().data(RoleUuid).toString(), viaDeleteKey);
 	else
 		removeFolders();
 }
@@ -1272,7 +1273,7 @@ void TreeDock::onContextMenu(const QPoint &pos)
 		removeScene->setShortcutContext(Qt::WidgetShortcut);
 		removeScene->setShortcutVisibleInContextMenu(true);
 		removeScene->setEnabled(!locked);
-		connect(removeScene, &QAction::triggered, this, [this, uuid] { SceneActions::remove(this, uuid); });
+		connect(removeScene, &QAction::triggered, this, [this, uuid] { SceneActions::remove(this, uuid, false); });
 		menu.addSeparator();
 		auto *order = menu.addMenu(obsLabel("Basic.MainMenu.Edit.Order", "Order"));
 		const NodePath path = pathOfItem(it);

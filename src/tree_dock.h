@@ -61,7 +61,7 @@ private:
 	void moveSelection(int direction);
 	void moveRow(const QString &canvas, const NodePath &path, int command);
 	void addSceneAt(const QModelIndex &index, bool duplicate = false);
-	void removeCurrent();
+	void removeCurrent(bool viaDeleteKey);
 	void renameCurrent();
 	void removeFolders(const QModelIndex &contextIndex = QModelIndex());
 	void findProgramScene();

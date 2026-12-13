@@ -15,5 +15,5 @@ OBSScene getScene(const QString &uuid);
 QString add(QWidget *parent);
 QString duplicate(QWidget *parent, const QString &uuid);
 bool rename(const QString &uuid, const QString &expectedName, const QString &name);
-void remove(QWidget *parent, const QString &uuid);
+void remove(QWidget *parent, const QString &uuid, bool viaDeleteKey);
 } // namespace SceneActions
