@@ -9,7 +9,8 @@ int main(int argc, char **argv)
 	QApplication app(argc, argv);
 	for (bool keyboard : {false, true}) {
 		for (auto key : {Qt::Key_Return, Qt::Key_Enter, Qt::Key_Escape}) {
-			QMessageBox dialog(QMessageBox::Question, "Remove", "Confirm?", QMessageBox::Yes | QMessageBox::No);
+			QMessageBox dialog(QMessageBox::Question, "Remove", "Confirm?",
+					   QMessageBox::Yes | QMessageBox::No);
 			configureRemoveConfirmation(dialog, keyboard);
 			QTimer::singleShot(0, &dialog, [&] {
 				QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier);

@@ -3,7 +3,12 @@ project(scene-anchor-tests CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets)
-add_executable(test_tree_store test_tree_store.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../src/tree_store.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../src/projection.cpp)
+add_executable(
+  test_tree_store
+  test_tree_store.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../src/tree_store.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../src/projection.cpp
+)
 target_link_libraries(test_tree_store PRIVATE Qt6::Core)
 
 enable_testing()

@@ -252,12 +252,11 @@ protected:
 		event->accept();
 	}
 
-	void drawRow(QPainter *painter, const QStyleOptionViewItem &option,
-		     const QModelIndex &index) const override
+	void drawRow(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
 	{
 		QStyleOptionViewItem activeOption(option);
 		const bool program = index.data(RoleProgramScene).toBool() ||
-			(index.data(RoleContainsProgram).toBool() && !isExpanded(index));
+				     (index.data(RoleContainsProgram).toBool() && !isExpanded(index));
 		if (program || index.data(RoleActiveScene).toBool()) {
 			// Program takes priority when preview and program refer to the same scene.
 			const QColor highlight(program ? "#8e4149" : "#2456c4");
@@ -507,15 +506,14 @@ TreeDock::TreeDock()
 			return;
 		const QString snapshot = bridge->store.toJson();
 		if (QMessageBox::question(this, QString::fromUtf8(obs_module_text("SceneAnchor.Reset")),
-			QString::fromUtf8(obs_module_text("SceneAnchor.ResetConfirm")),
-			QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+					  QString::fromUtf8(obs_module_text("SceneAnchor.ResetConfirm")),
+					  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 			return;
 		if (snapshot != bridge->store.toJson())
 			return;
 		const auto live = bridge->liveCanvases();
-		bridge->applyTreeOp(obs_module_text("SceneAnchor.Reset"), [&] {
-			return bridge->store.resetToLive(live);
-		});
+		bridge->applyTreeOp(obs_module_text("SceneAnchor.Reset"),
+				    [&] { return bridge->store.resetToLive(live); });
 	});
 	btnLayoutLock_ = new QToolButton(this);
 	btnLayoutLock_->setCheckable(true);
@@ -615,8 +613,10 @@ TreeDock::TreeDock()
 		if (canvas.isEmpty())
 			return;
 		bb->applyTreeOp(obs_module_text("SceneAnchor.Undo.AddFolder"), [&] {
-			return bb->store.insertFolder(canvas, parent, index,
-				bb->store.nextFolderName(canvas, QString::fromUtf8(obs_module_text("SceneAnchor.NewFolder"))));
+			return bb->store.insertFolder(
+				canvas, parent, index,
+				bb->store.nextFolderName(canvas,
+							 QString::fromUtf8(obs_module_text("SceneAnchor.NewFolder"))));
 		});
 	});
 
@@ -696,7 +696,8 @@ void TreeDock::rebuild()
 			if (item->data(RoleKind).toInt() == RowPlan::Scene)
 				selectedScenes.insert(item->data(RoleUuid).toString());
 			else if (item->data(RoleKind).toInt() == RowPlan::Folder)
-				selectedFolders.emplace_back(item->data(RoleCanvas).toString(), pathOfItem(item), item->text());
+				selectedFolders.emplace_back(item->data(RoleCanvas).toString(), pathOfItem(item),
+							     item->text());
 		}
 	}
 
@@ -791,13 +792,16 @@ void TreeDock::rebuild()
 		view_->selectionModel()->clearSelection();
 		for (auto *item : model_->findItems(QStringLiteral("*"), Qt::MatchWildcard | Qt::MatchRecursive)) {
 			const bool sceneSelected = item->data(RoleKind).toInt() == RowPlan::Scene &&
-				selectedScenes.contains(item->data(RoleUuid).toString());
+						   selectedScenes.contains(item->data(RoleUuid).toString());
 			const bool folderSelected = item->data(RoleKind).toInt() == RowPlan::Folder &&
-				std::find(selectedFolders.begin(), selectedFolders.end(),
-					std::make_tuple(item->data(RoleCanvas).toString(), pathOfItem(item), item->text())) != selectedFolders.end();
+						    std::find(selectedFolders.begin(), selectedFolders.end(),
+							      std::make_tuple(item->data(RoleCanvas).toString(),
+									      pathOfItem(item), item->text())) !=
+							    selectedFolders.end();
 			if (sceneSelected || folderSelected)
 				view_->selectionModel()->select(model_->indexFromItem(item),
-					QItemSelectionModel::Select | QItemSelectionModel::Rows);
+								QItemSelectionModel::Select |
+									QItemSelectionModel::Rows);
 		}
 	}
 	rebuilding_ = false;
@@ -836,17 +840,17 @@ void TreeDock::onSceneStateChanged()
 				if (parent->data(RoleKind).toInt() != RowPlan::Folder)
 					continue;
 				parent->setData(true, RoleContainsProgram);
-				parent->setToolTip(QString::fromUtf8(obs_module_text("SceneAnchor.ContainsProgram")).arg(it->text()));
+				parent->setToolTip(QString::fromUtf8(obs_module_text("SceneAnchor.ContainsProgram"))
+							   .arg(it->text()));
 			}
 		}
 		it->setFont(f);
-		if (u == active && activeSceneUuid_ != active &&
-		    view_->selectionModel()->selectedRows().size() <= 1) {
+		if (u == active && activeSceneUuid_ != active && view_->selectionModel()->selectedRows().size() <= 1) {
 			const QModelIndex index = model_->indexFromItem(it);
 			if (index.isValid()) {
 				const QSignalBlocker blocker(view_->selectionModel());
-				view_->selectionModel()->setCurrentIndex(
-					index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+				view_->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect |
+											QItemSelectionModel::Rows);
 			}
 		}
 	}
@@ -884,9 +888,8 @@ void TreeDock::addSceneAt(const QModelIndex &index, bool duplicate)
 	if (created.isEmpty() || canvas.isEmpty() || !bridge->sceneOperationsReady() ||
 	    generation != bridge->collectionGeneration() || snapshot != bridge->store.toJson())
 		return;
-	bridge->applyTreeOp(obs_module_text("SceneAnchor.Undo.Move"), [&] {
-		return bridge->store.placeScene(canvas, created, parent, row);
-	});
+	bridge->applyTreeOp(obs_module_text("SceneAnchor.Undo.Move"),
+			    [&] { return bridge->store.placeScene(canvas, created, parent, row); });
 }
 
 void TreeDock::renameCurrent()
@@ -955,11 +958,12 @@ void TreeDock::moveSelection(int direction)
 		view_->selectionModel()->clearSelection();
 		for (auto path : paths) {
 			path.back() += direction;
-			for (auto *item : model_->findItems(QStringLiteral("*"), Qt::MatchWildcard | Qt::MatchRecursive))
+			for (auto *item :
+			     model_->findItems(QStringLiteral("*"), Qt::MatchWildcard | Qt::MatchRecursive))
 				if (item->data(RoleCanvas).toString() == canvas && pathOfItem(item) == path) {
 					const auto index = model_->indexFromItem(item);
-					view_->selectionModel()->setCurrentIndex(index,
-						QItemSelectionModel::Select | QItemSelectionModel::Rows);
+					view_->selectionModel()->setCurrentIndex(
+						index, QItemSelectionModel::Select | QItemSelectionModel::Rows);
 				}
 		}
 	}
@@ -1039,7 +1043,7 @@ void TreeDock::restoreLayout()
 		return;
 	auto unchanged = [&] {
 		return !bridge->option("LayoutLocked", false) && collection == sceneCollectionName() &&
-			snapshot == bridge->store.toJson();
+		       snapshot == bridge->store.toJson();
 	};
 	if (!unchanged()) {
 		QMessageBox::warning(this, title, QString::fromUtf8(obs_module_text("SceneAnchor.BackupChanged")));
@@ -1062,25 +1066,26 @@ void TreeDock::restoreLayout()
 		return;
 	}
 	if (backup["collection"].toString() != collection) {
-		QMessageBox::warning(this, title, QString::fromUtf8(obs_module_text("SceneAnchor.BackupWrongCollection")));
+		QMessageBox::warning(this, title,
+				     QString::fromUtf8(obs_module_text("SceneAnchor.BackupWrongCollection")));
 		return;
 	}
-	const QString layout = QString::fromUtf8(QJsonDocument(backup["layout"].toObject()).toJson(QJsonDocument::Compact));
+	const QString layout =
+		QString::fromUtf8(QJsonDocument(backup["layout"].toObject()).toJson(QJsonDocument::Compact));
 	TreeStore candidate;
 	if (!candidate.restoreLayout(layout, bridge->liveCanvases())) {
 		QMessageBox::warning(this, title, QString::fromUtf8(obs_module_text("SceneAnchor.BackupInvalid")));
 		return;
 	}
 	if (QMessageBox::question(this, title, QString::fromUtf8(obs_module_text("SceneAnchor.RestoreConfirm")),
-		QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+				  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 		return;
 	if (!unchanged()) {
 		QMessageBox::warning(this, title, QString::fromUtf8(obs_module_text("SceneAnchor.BackupChanged")));
 		return;
 	}
-	bridge->applyTreeOp(obs_module_text("SceneAnchor.RestoreLayout"), [&] {
-		return bridge->store.restoreLayout(layout, bridge->liveCanvases());
-	});
+	bridge->applyTreeOp(obs_module_text("SceneAnchor.RestoreLayout"),
+			    [&] { return bridge->store.restoreLayout(layout, bridge->liveCanvases()); });
 }
 
 void TreeDock::removeFolders(const QModelIndex &contextIndex)
@@ -1110,14 +1115,13 @@ void TreeDock::removeFolders(const QModelIndex &contextIndex)
 	if (roots.empty())
 		return;
 	const QString snapshot = bridge->store.toJson();
-	QMessageBox dialog(QMessageBox::Question,
-		QString::fromUtf8(obs_module_text("SceneAnchor.Menu.RemoveFolder")),
-		QString::fromUtf8(obs_module_text("SceneAnchor.RemoveFoldersConfirm")).arg(roots.size()),
-		QMessageBox::NoButton, this);
+	QMessageBox dialog(QMessageBox::Question, QString::fromUtf8(obs_module_text("SceneAnchor.Menu.RemoveFolder")),
+			   QString::fromUtf8(obs_module_text("SceneAnchor.RemoveFoldersConfirm")).arg(roots.size()),
+			   QMessageBox::NoButton, this);
 	auto *dissolve = dialog.addButton(QString::fromUtf8(obs_module_text("SceneAnchor.KeepContents")),
-		QMessageBox::ActionRole);
+					  QMessageBox::ActionRole);
 	auto *remove = dialog.addButton(QString::fromUtf8(obs_module_text("SceneAnchor.RemoveContents")),
-		QMessageBox::DestructiveRole);
+					QMessageBox::DestructiveRole);
 	auto *cancel = dialog.addButton(QMessageBox::Cancel);
 	dialog.setDefaultButton(cancel);
 	dialog.setEscapeButton(cancel);
@@ -1139,7 +1143,7 @@ void TreeDock::updateLayoutLock()
 {
 	const bool locked = btnLayoutLock_->isChecked();
 	btnLayoutLock_->setText(QString::fromUtf8(locked ? obs_module_text("SceneAnchor.LayoutLocked")
-						      : obs_module_text("SceneAnchor.LayoutUnlocked")));
+							 : obs_module_text("SceneAnchor.LayoutUnlocked")));
 	btnLayoutLock_->setToolTip(btnLayoutLock_->text());
 	btnAddFolder_->setEnabled(!locked);
 	updateRemoveButton();
@@ -1162,7 +1166,7 @@ void TreeDock::updateRemoveButton()
 	const bool dark = view_->palette().color(QPalette::Base).lightness() < 128;
 	btnRemove_->setIcon(singleScene ? style()->standardIcon(QStyle::SP_TrashIcon) : anchorRemoveFolderIcon(dark));
 	btnRemove_->setToolTip(singleScene ? obsLabel("Remove", "Remove")
-		: QString::fromUtf8(obs_module_text("SceneAnchor.Menu.RemoveFolder")));
+					   : QString::fromUtf8(obs_module_text("SceneAnchor.Menu.RemoveFolder")));
 	btnRemove_->setEnabled(!btnLayoutLock_->isChecked() && (singleScene || hasFolder));
 }
 
@@ -1205,7 +1209,8 @@ void TreeDock::onContextMenu(const QPoint &pos)
 		std::vector<std::pair<QString, NodePath>> targets;
 		const auto targetIndex = model_->indexFromItem(target);
 		const auto indexes = view_->selectionModel()->isSelected(targetIndex)
-			? view_->selectionModel()->selectedRows() : QModelIndexList{targetIndex};
+					     ? view_->selectionModel()->selectedRows()
+					     : QModelIndexList{targetIndex};
 		for (const auto &index : indexes) {
 			const auto *item = itemAtSourceIndex(index);
 			if (item && item->data(RoleKind).toInt() == target->data(RoleKind).toInt())
@@ -1273,7 +1278,8 @@ void TreeDock::onContextMenu(const QPoint &pos)
 		removeScene->setShortcutContext(Qt::WidgetShortcut);
 		removeScene->setShortcutVisibleInContextMenu(true);
 		removeScene->setEnabled(!locked);
-		connect(removeScene, &QAction::triggered, this, [this, uuid] { SceneActions::remove(this, uuid, false); });
+		connect(removeScene, &QAction::triggered, this,
+			[this, uuid] { SceneActions::remove(this, uuid, false); });
 		menu.addSeparator();
 		auto *order = menu.addMenu(obsLabel("Basic.MainMenu.Edit.Order", "Order"));
 		const NodePath path = pathOfItem(it);
@@ -1304,7 +1310,9 @@ void TreeDock::onContextMenu(const QPoint &pos)
 		connect(addSub, &QAction::triggered, this, [b, cv, p] {
 			b->applyTreeOp(obs_module_text("SceneAnchor.Undo.AddFolder"), [&] {
 				return b->store.insertFolder(
-					cv, p, INT_MAX, b->store.nextFolderName(cv, QString::fromUtf8(obs_module_text("SceneAnchor.NewFolder"))));
+					cv, p, INT_MAX,
+					b->store.nextFolderName(
+						cv, QString::fromUtf8(obs_module_text("SceneAnchor.NewFolder"))));
 			});
 		});
 		// Re-locate the folder at trigger time; the model may rebuild while the menu is open.
@@ -1328,7 +1336,6 @@ void TreeDock::onContextMenu(const QPoint &pos)
 		QAction *addF = menu.addAction(QString::fromUtf8(obs_module_text("SceneAnchor.AddFolder")));
 		connect(addF, &QAction::triggered, btnAddFolder_, &QToolButton::click);
 		menu.addSeparator();
-
 
 		QMenu *disp = menu.addMenu(QString::fromUtf8(obs_module_text("SceneAnchor.Menu.Display")));
 		QAction *ico = disp->addAction(QString::fromUtf8(obs_module_text("SceneAnchor.Opt.SceneIcons")));

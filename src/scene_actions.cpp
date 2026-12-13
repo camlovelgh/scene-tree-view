@@ -89,7 +89,8 @@ QString promptName(QWidget *parent, const CollectionGuard &guard, const QString 
 	while (guard.canCommit() && (!parent || owner)) {
 		bool accepted = false;
 		name = QInputDialog::getText(owner, title, obsText("Basic.Main.AddSceneDlg.Text"), QLineEdit::Normal,
-					     name, &accepted).trimmed();
+					     name, &accepted)
+			       .trimmed();
 		if (!accepted || (parent && !owner) || !guard.canCommit())
 			return {};
 
@@ -170,8 +171,8 @@ QString duplicate(QWidget *parent, const QString &uuid)
 	if (originalName.isEmpty())
 		return {};
 
-	const QString name = promptName(parent, guard, obsText("Duplicate"),
-					nextName(QStringLiteral(" %1"), originalName));
+	const QString name =
+		promptName(parent, guard, obsText("Duplicate"), nextName(QStringLiteral(" %1"), originalName));
 	if (name.isEmpty())
 		return {};
 
@@ -224,8 +225,8 @@ void remove(QWidget *parent, const QString &uuid, bool viaDeleteKey)
 		return;
 	}
 
-	const QPointer<QMessageBox> dialog = new QMessageBox(
-		QMessageBox::Question, title, QString(), QMessageBox::Yes | QMessageBox::No, parent);
+	const QPointer<QMessageBox> dialog =
+		new QMessageBox(QMessageBox::Question, title, QString(), QMessageBox::Yes | QMessageBox::No, parent);
 	dialog->setTextFormat(Qt::PlainText);
 	dialog->setText(obsText("ConfirmRemove.Text").arg(confirmedName));
 	configureRemoveConfirmation(*dialog, viaDeleteKey);
