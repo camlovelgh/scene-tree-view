@@ -4,6 +4,7 @@
 #include "tree_dock.h"
 #include "obs_bridge.h"
 #include "scene_actions.h"
+#include "scene_row_delegate.h"
 #include <QColor>
 #include <QApplication>
 #include <QFileDialog>
@@ -426,6 +427,9 @@ TreeDock::TreeDock()
 	view_->setModel(model_);
 	view_->setHeaderHidden(true);
 	view_->setUniformRowHeights(true);
+	auto *mainWindow = static_cast<QWidget *>(obs_frontend_get_main_window());
+	auto *scenes = mainWindow ? mainWindow->findChild<QListWidget *>(QStringLiteral("scenes")) : nullptr;
+	view_->setItemDelegate(new SceneRowDelegate(scenes, view_));
 	view_->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	view_->setIndentation(16);
 	view_->setIconSize(QSize(16, 16));

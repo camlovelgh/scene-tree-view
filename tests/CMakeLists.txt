@@ -17,3 +17,7 @@ add_test(NAME tree_store COMMAND test_tree_store)
 add_executable(test_remove_confirmation test_remove_confirmation.cpp)
 target_link_libraries(test_remove_confirmation PRIVATE Qt6::Widgets)
 add_test(NAME remove_confirmation COMMAND test_remove_confirmation -platform minimal)
+
+add_executable(test_scene_rows test_scene_rows.cpp)
+target_link_libraries(test_scene_rows PRIVATE Qt6::Widgets)
+add_test(NAME scene_rows COMMAND test_scene_rows -platform minimal)
