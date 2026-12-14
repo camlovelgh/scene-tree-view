@@ -22,7 +22,7 @@ public:
 	TreeStore store;
 
 	std::vector<LiveCanvas> liveCanvases() const;
-	QString currentSceneUuid() const;   // program
+	QString currentSceneUuid() const; // program
 	QString currentPreviewUuid() const;
 
 	bool applyTreeOp(const char *undoName, const std::function<bool()> &op);
@@ -30,6 +30,7 @@ public:
 
 	void switchToScene(const QString &uuid);
 	void markDirty();
+	void refreshMultiview();
 	bool sceneOperationsReady() const { return scenesReady_; }
 	quint64 collectionGeneration() const { return collectionGeneration_; }
 
@@ -40,6 +41,7 @@ signals:
 	void needsRebuild();
 	void sceneStateChanged();
 	void sceneCollectionInvalidated();
+
 private:
 	ObsBridge();
 	~ObsBridge() override;

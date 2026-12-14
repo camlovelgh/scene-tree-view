@@ -20,6 +20,7 @@
 namespace {
 constexpr char kTransition[] = "transition";
 constexpr char kDuration[] = "transition_duration";
+constexpr char kShowInMultiview[] = "show_in_multiview";
 constexpr int kDefaultDuration = 300;
 constexpr int kMinDuration = 50;
 constexpr int kMaxDuration = 20000;
@@ -128,6 +129,36 @@ void addProjectorMenu(QMenu &menu, const QString &uuid)
 		projectorMenu->addSeparator();
 	projectorMenu->addAction(obsText("Projector.Window", "New window"), projectorMenu,
 				 [uuid] { openSceneProjector(uuid, -1); });
+}
+
+void addMultiviewAction(QMenu &menu, const QString &uuid, obs_source_t *scene, bool locked)
+{
+	const OBSDataAutoRelease settings = obs_source_get_private_settings(scene);
+	if (!settings)
+		return;
+
+	obs_data_set_default_bool(settings, kShowInMultiview, true);
+	auto *action = menu.addAction(obsText("ShowInMultiview", "Show in Multiview"));
+	action->setCheckable(true);
+	action->setChecked(obs_data_get_bool(settings, kShowInMultiview));
+	action->setEnabled(sceneEditsAllowed(locked));
+
+	const QPointer<ObsBridge> bridge = ObsBridge::get();
+	const auto generation = bridge->collectionGeneration();
+	QObject::connect(action, &QAction::triggered, &menu, [bridge, generation, uuid, locked](bool checked) {
+		if (!bridge || bridge != ObsBridge::get() || bridge->collectionGeneration() != generation ||
+		    !sceneEditsAllowed(locked))
+			return;
+		const auto source = resolveScene(uuid);
+		if (!source)
+			return;
+		const OBSDataAutoRelease current = obs_source_get_private_settings(source);
+		if (!current || obs_data_get_bool(current, kShowInMultiview) == checked)
+			return;
+		obs_data_set_bool(current, kShowInMultiview, checked);
+		bridge->markDirty();
+		bridge->refreshMultiview();
+	});
 }
 
 void setSceneTransition(const QString &sceneUuid, const QString &transitionUuid)
@@ -253,10 +284,11 @@ void SceneTools::addFilterClipboardActions(QMenu &menu, const QString &uuid, boo
 			const QByteArray after = filterSnapshot(uuid, destination);
 			if (!before.isEmpty() && !after.isEmpty() && before != after) {
 				const auto title = obsText("Undo.Filters.Paste.Multiple", "Paste filters from %1 to %2")
-					.arg(QString::fromUtf8(obs_source_get_name(source)),
-					     QString::fromUtf8(obs_source_get_name(destination))).toUtf8();
+							   .arg(QString::fromUtf8(obs_source_get_name(source)),
+								QString::fromUtf8(obs_source_get_name(destination)))
+							   .toUtf8();
 				obs_frontend_add_undo_redo_action(title.constData(), restoreFilters, restoreFilters,
-				                                 before.constData(), after.constData(), false);
+								  before.constData(), after.constData(), false);
 			}
 			ObsBridge::get()->markDirty();
 		}
@@ -289,6 +321,7 @@ void SceneTools::addMenuActions(QMenu &menu, const QString &uuid, bool locked)
 
 	menu.addSeparator();
 	addTransitionMenu(menu, uuid, scene, !sceneEditsAllowed(locked));
+	addMultiviewAction(menu, uuid, scene, locked);
 }
 
 void SceneTools::clearClipboard()

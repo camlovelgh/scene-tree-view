@@ -79,6 +79,14 @@ ObsBridge::~ObsBridge()
 	obs_frontend_remove_event_callback(&ObsBridge::frontendEvent, this);
 }
 
+void ObsBridge::refreshMultiview()
+{
+	// OBS 32/33 connect this signal to the multiview refresh. No rows are moved.
+	auto *list = nativeScenesWidget();
+	if (list && list->metaObject()->indexOfSignal("scenesReordered()") >= 0)
+		QMetaObject::invokeMethod(list, "scenesReordered", Qt::DirectConnection);
+}
+
 void ObsBridge::markDirty()
 {
 	if (scenesReady_)
@@ -175,11 +183,14 @@ void ObsBridge::watchNativeSceneOrder()
 			return;
 		nativeOrderUpdateQueued_ = true;
 		const auto generation = collectionGeneration_;
-		QMetaObject::invokeMethod(this, [this, generation] {
-			nativeOrderUpdateQueued_ = false;
-			if (generation == collectionGeneration_)
-				syncNativeSceneOrder();
-		}, Qt::QueuedConnection);
+		QMetaObject::invokeMethod(
+			this,
+			[this, generation] {
+				nativeOrderUpdateQueued_ = false;
+				if (generation == collectionGeneration_)
+					syncNativeSceneOrder();
+			},
+			Qt::QueuedConnection);
 	};
 	connect(nativeSceneModel_.data(), &QAbstractItemModel::rowsMoved, this, scheduleSync);
 	connect(nativeSceneModel_.data(), &QAbstractItemModel::rowsInserted, this, scheduleSync);
@@ -354,7 +365,6 @@ void ObsBridge::switchToScene(const QString &uuid)
 		obs_frontend_set_current_scene(s);
 	obs_source_release(s);
 }
-
 
 bool ObsBridge::option(const char *key, bool def) const
 {
