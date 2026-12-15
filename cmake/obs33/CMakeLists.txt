@@ -32,5 +32,7 @@ target_include_directories(scene-anchor PRIVATE "${ROOT}/src" "${OBS_SOURCE_DIR}
 target_link_libraries(scene-anchor PRIVATE Qt6::Widgets "${OBS_IMPORT_DIR}/obs.lib" "${OBS_IMPORT_DIR}/obs-frontend-api.lib")
 target_compile_options(scene-anchor PRIVATE /utf-8)
 set_target_properties(scene-anchor PROPERTIES PREFIX "")
-install(TARGETS scene-anchor RUNTIME DESTINATION plugins/scene-anchor LIBRARY DESTINATION plugins/scene-anchor)
-install(DIRECTORY "${ROOT}/data/" DESTINATION plugins/scene-anchor/data)
+install(TARGETS scene-anchor RUNTIME DESTINATION plugins/sj-scene-tree LIBRARY DESTINATION plugins/sj-scene-tree)
+install(DIRECTORY "${ROOT}/data/" DESTINATION plugins/sj-scene-tree/data)
+
+set_target_properties(scene-anchor PROPERTIES OUTPUT_NAME sj-scene-tree)

@@ -1,6 +1,11 @@
+> SJ-Scene Tree 1.2.8 · SunjooAn · OBS 33 Windows x64 · 패키지 sj1
+> 설치 위치는 plugins/sj-scene-tree/sj-scene-tree.dll 입니다. 이전 scene-anchor 폴더와 중복 설치하지 마세요. sj1 ZIP의 Install-SJ33.ps1로 이전합니다. 아래 과거 배포 경로보다 이 안내를 우선합니다.
+
 # SJ-Scene Tree
 
-SunjooAn · v1.2.7 · OBS 33 전용 · Windows x64
+SunjooAn · v1.2.8 · OBS 33 전용 · Windows x64
+
+장면 모음별로 layout-backups에 최근 두 배치를 보관합니다. 손상 시 현재 장면 ID가 일치하는 백업에서 배치를 복구합니다. 원본 장면과 미디어는 별도로 백업하세요.
 
 장면 이름이 바뀌면 해당 행만 갱신합니다. 장면 모음 변경 시 이전 행 참조를 비웁니다.
 

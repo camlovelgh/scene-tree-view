@@ -83,7 +83,7 @@ private:
 	QToolButton *btnUp_ = nullptr, *btnDown_ = nullptr, *btnReset_ = nullptr;
 	QToolButton *btnFindProgram_ = nullptr, *btnBackup_ = nullptr, *btnRestore_ = nullptr;
 	bool rebuilding_ = false;
-	QString activeSceneUuid_;
+	QString activeSceneUuid_, lastProgram_;
 	QString pendingRenameCanvas_;
 	NodePath pendingRenamePath_;
 	QString pendingRenameName_;

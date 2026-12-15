@@ -535,10 +535,10 @@ bool TreeStore::fromJson(const QString &json)
 	return true;
 }
 
-bool TreeStore::restoreLayout(const QString &json, const std::vector<LiveCanvas> &live)
+bool TreeStore::validLayout(const QString &json, const std::vector<LiveCanvas> *live, bool requireMatch)
 {
 	constexpr int maxBytes = 8 * 1024 * 1024;
-	if (foreign_ || live.empty() || json.size() > maxBytes)
+	if (json.size() > maxBytes)
 		return false;
 	const QByteArray bytes = json.toUtf8();
 	if (bytes.size() > maxBytes)
@@ -552,12 +552,14 @@ bool TreeStore::restoreLayout(const QString &json, const std::vector<LiveCanvas>
 	    !object["canvases"].isObject())
 		return false;
 	QSet<QString> liveIds;
-	for (const auto &canvas : live)
+	QSet<QString> scenes; bool match = false;
+	if (live && requireMatch) for (const auto &cv : *live) for (const auto &scene : cv.scenes) scenes.insert(scene.uuid);
+	if (live) for (const auto &canvas : *live)
 		liveIds.insert(canvas.uuid);
 	std::vector<std::pair<QJsonArray, int>> pending;
 	const auto canvases = object["canvases"].toObject();
 	for (auto it = canvases.begin(); it != canvases.end(); ++it) {
-		if (!liveIds.contains(it.key()) || !it.value().isObject())
+		if ((live && !liveIds.contains(it.key())) || !it.value().isObject())
 			return false;
 		const auto canvas = it.value().toObject();
 		if (!canvas["tree"].isArray())
@@ -586,6 +588,7 @@ bool TreeStore::restoreLayout(const QString &json, const std::vector<LiveCanvas>
 					return false;
 				pending.emplace_back(node["children"].toArray(), depth + 1);
 			} else if (type == QLatin1String("scene")) {
+				if (requireMatch && scenes.contains(node["uuid"].toString())) match = true;
 				if (!node["uuid"].isString() || node["uuid"].toString().isEmpty() || node.contains("children"))
 					return false;
 			} else {
@@ -593,6 +596,12 @@ bool TreeStore::restoreLayout(const QString &json, const std::vector<LiveCanvas>
 			}
 		}
 	}
+	return !requireMatch || match;
+}
+
+bool TreeStore::restoreLayout(const QString &json, const std::vector<LiveCanvas> &live)
+{
+	if (foreign_ || live.empty() || !validLayout(json, &live)) return false;
 	TreeStore restored;
 	if (!restored.fromJson(json) || restored.isForeign())
 		return false;

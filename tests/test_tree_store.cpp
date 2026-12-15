@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "../src/tree_store.h"
+#include "../src/auto_backup.h"
+#include <QTemporaryDir>
 #include "../src/projection.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -1024,6 +1026,25 @@ int main()
 	test_place_missing_duplicates_and_empty();
 	test_place_missing_foreign();
 	test_place_missing_large_batch();
+    QTemporaryDir tmp;
+    const std::vector<LiveCanvas> live{{"cv1","",{{"a","A"},{"b","B"}}}};
+    const auto dir=sj_layout::folder(tmp.path(),"Show");
+    TreeStore a,b,c;
+    a.placeMissingScenesAtRoot(live);
+    CHECK(tmp.isValid() && sj_layout::save(dir,"Show",a.toJson(),live));
+    CHECK(!sj_layout::save(dir,"Show",b.toJson(),live)); // no matching scenes
+    CHECK(!TreeStore::validLayout(R"({"version":1,"canvases":{"cv1":{"tree":"bad"}}})"));
+    const std::vector<LiveCanvas> unrelated{{"cv1","",{{"z","Z"}}}};
+    CHECK(!sj_layout::recover(dir,"Show",unrelated,c));
+    const std::vector<LiveCanvas> reordered{{"cv1","",{{"b","B"},{"a","A"}}}};
+    b.placeMissingScenesAtRoot(reordered);
+    CHECK(a.toJson()!=b.toJson());
+    CHECK(sj_layout::save(dir,"Show",b.toJson(),live));
+    CHECK(!sj_layout::recover(dir,"Other",live,c));
+    CHECK(sj_layout::write(dir+"/latest.json","{"));
+    CHECK(sj_layout::recover(dir,"Show",live,c));
+    CHECK(c.toJson()==a.toJson());
+    CHECK(!sj_layout::save(dir,"Show","bad",live));
 	if (failures) {
 		std::printf("%d FAILURES\n", failures);
 		return 1;

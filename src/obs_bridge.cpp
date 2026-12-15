@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "obs_bridge.h"
+#include "auto_backup.h"
 #include <QListWidget>
 #include <QScopedValueRollback>
 #include <QSignalBlocker>
@@ -93,24 +94,52 @@ void ObsBridge::markDirty()
 		saveTimer_.start();
 }
 
+static QString collectionLabel()
+{
+    char *value = obs_frontend_get_current_scene_collection();
+    const auto name = QString::fromUtf8(value ? value : "");
+    bfree(value);
+    return name;
+}
+QString ObsBridge::backupFolder()
+{
+    char *value = obs_module_config_path("layout-backups");
+    const auto base = QString::fromUtf8(value ? value : "");
+    bfree(value);
+    return sj_layout::folder(base, collectionLabel());
+}
+
 void ObsBridge::frontendSaveLoad(obs_data_t *save_data, bool saving, void *ptr)
 {
 	auto *b = static_cast<ObsBridge *>(ptr);
 	if (saving) {
 		b->saveTimer_.stop();
 		std::map<QString, QString> uuidToName;
-		for (const auto &cv : b->liveCanvases())
+		const auto live = b->liveCanvases();
+		for (const auto &cv : live)
 			for (const auto &sc : cv.scenes)
 				uuidToName[sc.uuid] = sc.name;
 		b->store.stampSceneNames(uuidToName);
 
-		obs_data_set_string(save_data, "scene_anchor", b->store.toJson().toUtf8().constData());
+		const auto layout = b->store.toJson();
+        if (!b->damagedLayout_.isEmpty()) {
+            obs_data_set_string(save_data, "scene_anchor", b->damagedLayout_.toUtf8().constData());
+            return;
+        }
+        obs_data_set_string(save_data, "scene_anchor", layout.toUtf8().constData());
+        if (b->scenesReady_ && !b->store.isForeign() && b->damagedLayout_.isEmpty() &&
+            !sj_layout::save(backupFolder(), collectionLabel(), layout, live))
+            obs_log(LOG_WARNING, "Layout backup skipped or failed");
 	} else {
 		const char *json = obs_data_get_string(save_data, "scene_anchor");
-		if (json && *json)
-			b->store.fromJson(QString::fromUtf8(json));
-		else
-			b->store.clear();
+        b->damagedLayout_.clear();
+        b->store.clear();
+        if (json && *json) {
+            const auto raw = QString::fromUtf8(json);
+            const auto obj = QJsonDocument::fromJson(raw.toUtf8()).object();
+            if ((obj["version"].toInt() == kTreeStoreVersion && !TreeStore::validLayout(raw)) || !b->store.fromJson(raw) || (!b->store.isForeign() && !obj["canvases"].isObject()))
+                b->damagedLayout_ = raw;
+        }
 	}
 }
 
@@ -126,6 +155,15 @@ void ObsBridge::frontendEvent(enum obs_frontend_event event, void *ptr)
 	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
 		b->scenesReady_ = true;
+        if (!b->damagedLayout_.isEmpty()) {
+            if (sj_layout::recover(backupFolder(), collectionLabel(), b->liveCanvases(), b->store)) {
+                b->damagedLayout_.clear();
+                obs_log(LOG_WARNING, "Recovered damaged layout from validated collection backup");
+                b->markDirty();
+            } else {
+                obs_log(LOG_WARNING, "No matching backup for damaged layout");
+            }
+        }
 		pruneToLive(b);
 		b->lastNativeOrder_.clear();
 		b->watchNativeSceneOrder();
@@ -149,6 +187,7 @@ void ObsBridge::frontendEvent(enum obs_frontend_event event, void *ptr)
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_RENAMED:
 		++b->collectionGeneration_;
 		emit b->sceneCollectionInvalidated();
+		emit b->needsRebuild();
 		break;
 	case OBS_FRONTEND_EVENT_SCENE_LIST_CHANGED:
 		b->syncNativeSceneOrder();
@@ -425,6 +464,7 @@ bool ObsBridge::applyTreeOp(const char *undoName, const std::function<bool()> &o
 		emit needsRebuild();
 		return false;
 	}
+	damagedLayout_.clear();
 	obs_frontend_add_undo_redo_action(undoName, &ObsBridge::treeRestore, &ObsBridge::treeRestore,
 					  before.toUtf8().constData(), after.toUtf8().constData(), false);
 	obs_log(LOG_INFO, "applyTreeOp[%s]: %d -> %d node(s)", undoName, countNodes(before), countNodes(after));

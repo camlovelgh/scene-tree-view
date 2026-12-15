@@ -838,14 +838,26 @@ void TreeDock::onSceneStateChanged()
 	const QString prev = b->currentPreviewUuid();
 	const QString active = prev.isEmpty() ? prog : prev;
 	btnFindProgram_->setEnabled(!prog.isEmpty());
-	const auto items = model_->findItems(QStringLiteral("*"), Qt::MatchWildcard | Qt::MatchRecursive);
-	for (auto *it : items) {
-		if (it->data(RoleKind).toInt() == RowPlan::Folder) {
-			it->setData(false, RoleContainsProgram);
-			it->setToolTip(QString());
-		}
-	}
-	for (QStandardItem *it : items) {
+    const QSet<QString> changed{prog,prev,lastProgram_,activeSceneUuid_};
+    QList<QStandardItem *> items;
+    for (const auto &uuid : changed) {
+        if (uuid.isEmpty()) continue;
+        for (const auto &row : sceneRowsByUuid_.values(uuid)) {
+            if (!row.isValid()) continue;
+            auto *it = model_->itemFromIndex(row);
+            if (!it) continue;
+            items.append(it);
+            if (uuid == lastProgram_) {
+                for (auto *p = it->parent(); p; p = p->parent()) {
+                    if (p->data(RoleKind).toInt() != RowPlan::Folder) continue;
+                    p->setData(false, RoleContainsProgram);
+                    p->setToolTip(QString());
+                }
+            }
+        }
+    }
+    lastProgram_ = prog;
+    for (QStandardItem *it : items) {
 		if (it->data(RoleKind).toInt() != RowPlan::Scene)
 			continue;
 		QFont f = it->font();
@@ -1003,10 +1015,8 @@ void TreeDock::findProgramScene()
 		return;
 	// Never change currentIndex: that signal is connected to scene switching.
 	const QSignalBlocker blocker(view_->selectionModel());
-	for (auto *item : model_->findItems(QStringLiteral("*"), Qt::MatchWildcard | Qt::MatchRecursive)) {
-		if (item->data(RoleKind).toInt() != RowPlan::Scene || item->data(RoleUuid).toString() != program)
-			continue;
-		const auto index = model_->indexFromItem(item);
+    for (const auto &index : sceneRowsByUuid_.values(program)) {
+        if (!index.isValid()) continue;
 		for (auto parent = index.parent(); parent.isValid(); parent = parent.parent())
 			view_->setExpanded(parent, true);
 		view_->scrollTo(index, QAbstractItemView::PositionAtCenter);
@@ -1057,7 +1067,7 @@ void TreeDock::restoreLayout()
 	const QString title = QString::fromUtf8(obs_module_text("SceneAnchor.RestoreLayout"));
 	const QString collection = sceneCollectionName();
 	const QString snapshot = bridge->store.toJson();
-	const QString path = QFileDialog::getOpenFileName(this, title, QString(), "JSON (*.json)");
+	const QString path = QFileDialog::getOpenFileName(this, title, ObsBridge::backupFolder(), "JSON (*.json)");
 	if (path.isEmpty())
 		return;
 	auto unchanged = [&] {

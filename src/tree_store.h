@@ -60,6 +60,7 @@ public:
 	void resolveAndPrune(const std::vector<LiveCanvas> &live);
 	QString toJson() const;
 	bool fromJson(const QString &json);
+	static bool validLayout(const QString &json, const std::vector<LiveCanvas> *live = nullptr, bool requireMatch = false);
 	bool restoreLayout(const QString &json, const std::vector<LiveCanvas> &live);
 	bool isForeign() const { return foreign_; }
 	void clear();

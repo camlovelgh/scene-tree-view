@@ -20,6 +20,7 @@ public:
 	static void destroy();
 
 	TreeStore store;
+	static QString backupFolder();
 
 	std::vector<LiveCanvas> liveCanvases() const;
 	QString currentSceneUuid() const; // program
@@ -54,6 +55,7 @@ private:
 	void watchNativeSceneOrder();
 	void syncNativeSceneOrder();
 	bool applyNativeSceneOrder(const std::vector<LiveCanvas> &live, const QStringList &order);
+	QString damagedLayout_;
 	bool scenesReady_ = false;
 	quint64 collectionGeneration_ = 0;
 	QTimer saveTimer_;
