@@ -39,6 +39,7 @@ public:
 
 signals:
 	void needsRebuild();
+	void sceneLabelChanged(QString uuid);
 	void sceneStateChanged();
 	void sceneCollectionInvalidated();
 

@@ -5,6 +5,8 @@
 #include "projection.h"
 #include "scene_tools.h"
 #include <QStandardItemModel>
+#include <QHash>
+#include <QPersistentModelIndex>
 #include <QTreeView>
 #include <QWidget>
 
@@ -73,6 +75,7 @@ private:
 	QLabel *hint_ = nullptr;
 	QTreeView *view_ = nullptr;
 	AnchorModel *model_ = nullptr;
+	QMultiHash<QString, QPersistentModelIndex> sceneRowsByUuid_;
 	QToolButton *btnAddScene_ = nullptr;
 	QToolButton *btnFilters_ = nullptr;
 	QToolButton *btnAddFolder_ = nullptr, *btnRemove_ = nullptr;

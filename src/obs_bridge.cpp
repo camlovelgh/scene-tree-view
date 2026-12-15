@@ -278,7 +278,9 @@ void ObsBridge::sourceRenamed(void *ptr, calldata_t *cd)
 	obs_source_t *source = static_cast<obs_source_t *>(calldata_ptr(cd, "source"));
 	if (!obs_scene_from_source(source))
 		return;
-	QMetaObject::invokeMethod(b, [b] { emit b->needsRebuild(); }, Qt::QueuedConnection);
+	const QString uuid = QString::fromUtf8(obs_source_get_uuid(source));
+ if (!uuid.isEmpty())
+  emit b->sceneLabelChanged(uuid);
 }
 
 std::vector<LiveCanvas> ObsBridge::liveCanvases() const

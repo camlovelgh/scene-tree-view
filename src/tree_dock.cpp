@@ -532,8 +532,21 @@ TreeDock::TreeDock()
 
 	auto *b = ObsBridge::get();
 	connect(b, &ObsBridge::needsRebuild, this, &TreeDock::rebuild, Qt::QueuedConnection);
-	connect(b, &ObsBridge::sceneCollectionInvalidated, this, [this] { sceneTools_.clearClipboard(); });
-	connect(b, &ObsBridge::sceneStateChanged, this, &TreeDock::onSceneStateChanged);
+	connect(b, &ObsBridge::sceneCollectionInvalidated, this, [this] { sceneTools_.clearClipboard(); sceneRowsByUuid_.clear(); });
+	connect(b, &ObsBridge::sceneLabelChanged, this, [this](const QString &uuid) {
+  auto *bridge = ObsBridge::get();
+  if (!bridge || !bridge->sceneOperationsReady() || rebuilding_) return;
+  auto *source = obs_get_source_by_uuid(uuid.toUtf8().constData());
+  if (!source) return;
+  const QString label = QString::fromUtf8(obs_source_get_name(source));
+  obs_source_release(source);
+  const auto rows = sceneRowsByUuid_.values(uuid);
+  for (const auto &row : rows)
+   if (row.isValid() && row.data(RoleCollectionGeneration).toULongLong() == bridge->collectionGeneration() &&
+       row.data(RoleUuid).toString() == uuid && row.data().toString() != label)
+    model_->setData(row, label, Qt::DisplayRole);
+ }, Qt::QueuedConnection);
+ connect(b, &ObsBridge::sceneStateChanged, this, &TreeDock::onSceneStateChanged);
 	connect(view_, &QTreeView::customContextMenuRequested, this, &TreeDock::onContextMenu);
 	connect(view_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
 		if (!rebuilding_)
@@ -710,7 +723,8 @@ void TreeDock::rebuild()
 		b->markDirty();
 	const auto plan = planProjection(b->store, live);
 
-	model_->removeRows(0, model_->rowCount());
+	sceneRowsByUuid_.clear();
+ model_->removeRows(0, model_->rowCount());
 	std::vector<QStandardItem *> parents{model_->invisibleRootItem()};
 	std::vector<std::pair<QStandardItem *, bool>> expandStates;
 	int folderRows = 0, sceneRows = 0, unfiledRows = 0;
@@ -745,6 +759,7 @@ void TreeDock::rebuild()
 			item->setForeground(tag);
 		}
 		parents[r.depth]->appendRow(item);
+  if (r.kind == RowPlan::Scene) sceneRowsByUuid_.insert(r.uuid, QPersistentModelIndex(item->index()));
 		parents.resize(r.depth + 1);
 		parents.push_back(item);
 		if (r.kind != RowPlan::Scene)
