@@ -8,8 +8,8 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $obsBin = Join-Path $ObsPath 'bin/64bit'
 $fileVersion = (Get-Item -LiteralPath (Join-Path $obsBin 'obs.dll')).VersionInfo
-if ($fileVersion.FileMajorPart -notin @(32, 33)) {
-    throw 'OBS 32 or 33 x64 is required.'
+if ($fileVersion.FileMajorPart -ne 33) {
+    throw 'OBS 33 x64 is required.'
 }
 $obsVersion = '{0}.{1}.{2}' -f $fileVersion.FileMajorPart, $fileVersion.FileMinorPart, $fileVersion.FileBuildPart
 $targetRoot = Join-Path $projectRoot ".local/scene-build/$obsVersion"

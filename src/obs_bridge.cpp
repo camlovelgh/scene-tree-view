@@ -89,7 +89,7 @@ void ObsBridge::refreshMultiview()
 
 void ObsBridge::markDirty()
 {
-	if (scenesReady_)
+	if (scenesReady_ && !saveTimer_.isActive())
 		saveTimer_.start();
 }
 
@@ -97,6 +97,7 @@ void ObsBridge::frontendSaveLoad(obs_data_t *save_data, bool saving, void *ptr)
 {
 	auto *b = static_cast<ObsBridge *>(ptr);
 	if (saving) {
+		b->saveTimer_.stop();
 		std::map<QString, QString> uuidToName;
 		for (const auto &cv : b->liveCanvases())
 			for (const auto &sc : cv.scenes)
