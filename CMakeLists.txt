@@ -36,8 +36,8 @@ endif()
 
 target_sources(
   ${CMAKE_PROJECT_NAME}
-  PRIVATE src/module.cpp src/obs_bridge.cpp src/tree_dock.cpp src/tree_store.cpp src/projection.cpp
-          src/scene_actions.cpp src/scene_tools.cpp
+  PRIVATE src/module.cpp src/obs_bridge.cpp src/source_dock.cpp src/source_dock.h src/tree_dock.cpp src/tree_store.cpp
+          src/projection.cpp src/scene_actions.cpp src/scene_tools.cpp
 )
 
 #

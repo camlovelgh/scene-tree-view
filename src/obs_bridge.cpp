@@ -3,10 +3,15 @@
 
 #include "obs_bridge.h"
 #include "auto_backup.h"
+#include <QAbstractItemView>
+#include <QDockWidget>
 #include <QListWidget>
 #include <QScopedValueRollback>
-#include <QSignalBlocker>
+#include <QScrollBar>
 #include <QSet>
+#include <QSignalBlocker>
+#include <QtMath>
+#include <algorithm>
 #include <vector>
 #include <obs-module.h>
 #include <obs.h>
@@ -75,6 +80,7 @@ ObsBridge::ObsBridge()
 
 ObsBridge::~ObsBridge()
 {
+	unwatchSceneSources();
 	signal_handler_disconnect(obs_get_signal_handler(), "source_rename", &ObsBridge::sourceRenamed, this);
 	obs_frontend_remove_save_callback(&ObsBridge::frontendSaveLoad, this);
 	obs_frontend_remove_event_callback(&ObsBridge::frontendEvent, this);
@@ -315,11 +321,18 @@ void ObsBridge::sourceRenamed(void *ptr, calldata_t *cd)
 {
 	auto *b = static_cast<ObsBridge *>(ptr);
 	obs_source_t *source = static_cast<obs_source_t *>(calldata_ptr(cd, "source"));
-	if (!obs_scene_from_source(source))
-		return;
-	const QString uuid = QString::fromUtf8(obs_source_get_uuid(source));
- if (!uuid.isEmpty())
-  emit b->sceneLabelChanged(uuid);
+	if (obs_scene_from_source(source)) {
+		const QString uuid = QString::fromUtf8(obs_source_get_uuid(source));
+		if (!uuid.isEmpty())
+			emit b->sceneLabelChanged(uuid);
+	}
+	QMetaObject::invokeMethod(
+		b,
+		[b] {
+			if (!b->watchedSceneUuid_.isEmpty())
+				emit b->sourcesChanged(b->watchedSceneUuid_);
+		},
+		Qt::QueuedConnection);
 }
 
 std::vector<LiveCanvas> ObsBridge::liveCanvases() const
@@ -370,6 +383,227 @@ QString ObsBridge::currentPreviewUuid() const
 	return u;
 }
 
+QString ObsBridge::activeTargetSceneUuid() const
+{
+	if (obs_frontend_preview_program_mode_active()) {
+		const QString preview = currentPreviewUuid();
+		if (!preview.isEmpty())
+			return preview;
+	}
+	return currentSceneUuid();
+}
+
+QString ObsBridge::sceneNameByUuid(const QString &uuid) const
+{
+	if (uuid.isEmpty())
+		return {};
+	obs_source_t *s = obs_get_source_by_uuid(uuid.toUtf8().constData());
+	if (!s)
+		return {};
+	const QString name = QString::fromUtf8(obs_source_get_name(s));
+	obs_source_release(s);
+	return name;
+}
+
+namespace {
+SceneSourceItem buildSourceItem(obs_sceneitem_t *item)
+{
+	SceneSourceItem out;
+	out.id = obs_sceneitem_get_id(item);
+	out.visible = obs_sceneitem_visible(item);
+	out.locked = obs_sceneitem_locked(item);
+	out.selected = obs_sceneitem_selected(item);
+	out.isGroup = obs_sceneitem_is_group(item);
+	obs_source_t *src = obs_sceneitem_get_source(item);
+	if (src) {
+		out.name = QString::fromUtf8(obs_source_get_name(src));
+		out.sourceUuid = QString::fromUtf8(obs_source_get_uuid(src));
+		out.sourceId = QString::fromUtf8(obs_source_get_id(src));
+	}
+	if (out.isGroup) {
+		obs_sceneitem_group_enum_items(
+			item,
+			[](obs_scene_t *, obs_sceneitem_t *child, void *param) -> bool {
+				auto *vec = static_cast<std::vector<SceneSourceItem> *>(param);
+				vec->push_back(buildSourceItem(child));
+				return true;
+			},
+			&out.children);
+		std::reverse(out.children.begin(), out.children.end());
+	}
+	return out;
+}
+
+struct FindItemCtx {
+	int64_t targetId = 0;
+	obs_sceneitem_t *found = nullptr;
+};
+
+obs_sceneitem_t *findSceneItemRecursive(obs_scene_t *scene, int64_t itemId)
+{
+	if (!scene)
+		return nullptr;
+	if (obs_sceneitem_t *direct = obs_scene_find_sceneitem_by_id(scene, itemId))
+		return direct;
+	FindItemCtx ctx{itemId, nullptr};
+	obs_scene_enum_items(
+		scene,
+		[](obs_scene_t *, obs_sceneitem_t *item, void *param) -> bool {
+			auto *c = static_cast<FindItemCtx *>(param);
+			if (!obs_sceneitem_is_group(item))
+				return true;
+			obs_sceneitem_group_enum_items(
+				item,
+				[](obs_scene_t *, obs_sceneitem_t *child, void *p2) -> bool {
+					auto *c2 = static_cast<FindItemCtx *>(p2);
+					if (obs_sceneitem_get_id(child) == c2->targetId) {
+						c2->found = child;
+						return false;
+					}
+					return true;
+				},
+				c);
+			return c->found == nullptr;
+		},
+		&ctx);
+	return ctx.found;
+}
+
+static const char *const kSceneSignals[] = {
+	"item_add", "item_remove", "item_visible", "item_locked", "reorder", "item_select", "item_deselect",
+};
+} // namespace
+
+std::vector<SceneSourceItem> ObsBridge::sceneSources(const QString &sceneUuid) const
+{
+	std::vector<SceneSourceItem> items;
+	if (sceneUuid.isEmpty())
+		return items;
+	obs_source_t *s = obs_get_source_by_uuid(sceneUuid.toUtf8().constData());
+	if (!s)
+		return items;
+	obs_scene_t *scene = obs_scene_from_source(s);
+	if (scene) {
+		obs_scene_enum_items(
+			scene,
+			[](obs_scene_t *, obs_sceneitem_t *item, void *param) -> bool {
+				auto *vec = static_cast<std::vector<SceneSourceItem> *>(param);
+				vec->push_back(buildSourceItem(item));
+				return true;
+			},
+			&items);
+		// obs_scene_enum_items yields bottom-to-top; reverse for top-to-bottom OBS UI order.
+		std::reverse(items.begin(), items.end());
+	}
+	obs_source_release(s);
+	return items;
+}
+
+void ObsBridge::setSceneItemVisible(const QString &sceneUuid, int64_t itemId, bool visible)
+{
+	if (sceneUuid.isEmpty())
+		return;
+	obs_source_t *s = obs_get_source_by_uuid(sceneUuid.toUtf8().constData());
+	if (!s)
+		return;
+	if (obs_scene_t *scene = obs_scene_from_source(s)) {
+		if (obs_sceneitem_t *item = findSceneItemRecursive(scene, itemId))
+			obs_sceneitem_set_visible(item, visible);
+	}
+	obs_source_release(s);
+}
+
+void ObsBridge::setSceneItemLocked(const QString &sceneUuid, int64_t itemId, bool locked)
+{
+	if (sceneUuid.isEmpty())
+		return;
+	obs_source_t *s = obs_get_source_by_uuid(sceneUuid.toUtf8().constData());
+	if (!s)
+		return;
+	if (obs_scene_t *scene = obs_scene_from_source(s)) {
+		if (obs_sceneitem_t *item = findSceneItemRecursive(scene, itemId))
+			obs_sceneitem_set_locked(item, locked);
+	}
+	obs_source_release(s);
+}
+
+void ObsBridge::selectSceneItem(const QString &sceneUuid, int64_t itemId, bool solo)
+{
+	if (sceneUuid.isEmpty())
+		return;
+	obs_source_t *s = obs_get_source_by_uuid(sceneUuid.toUtf8().constData());
+	if (!s)
+		return;
+	if (obs_scene_t *scene = obs_scene_from_source(s)) {
+		if (solo) {
+			obs_scene_enum_items(
+				scene,
+				[](obs_scene_t *, obs_sceneitem_t *item, void *) -> bool {
+					obs_sceneitem_select(item, false);
+					if (obs_sceneitem_is_group(item)) {
+						obs_sceneitem_group_enum_items(
+							item,
+							[](obs_scene_t *, obs_sceneitem_t *child, void *) -> bool {
+								obs_sceneitem_select(child, false);
+								return true;
+							},
+							nullptr);
+					}
+					return true;
+				},
+				nullptr);
+		}
+		if (obs_sceneitem_t *item = findSceneItemRecursive(scene, itemId))
+			obs_sceneitem_select(item, true);
+	}
+	obs_source_release(s);
+}
+
+void ObsBridge::sceneSignalCb(void *ptr, calldata_t *)
+{
+	auto *b = static_cast<ObsBridge *>(ptr);
+	QMetaObject::invokeMethod(
+		b,
+		[b] {
+			if (!b->watchedSceneUuid_.isEmpty())
+				emit b->sourcesChanged(b->watchedSceneUuid_);
+		},
+		Qt::QueuedConnection);
+}
+
+void ObsBridge::unwatchSceneSources()
+{
+	if (watchedSceneUuid_.isEmpty())
+		return;
+	obs_source_t *s = obs_get_source_by_uuid(watchedSceneUuid_.toUtf8().constData());
+	if (s) {
+		if (signal_handler_t *sh = obs_source_get_signal_handler(s)) {
+			for (const char *sig : kSceneSignals)
+				signal_handler_disconnect(sh, sig, &ObsBridge::sceneSignalCb, this);
+		}
+		obs_source_release(s);
+	}
+	watchedSceneUuid_.clear();
+}
+
+void ObsBridge::watchSceneSources(const QString &sceneUuid)
+{
+	if (watchedSceneUuid_ == sceneUuid)
+		return;
+	unwatchSceneSources();
+	if (sceneUuid.isEmpty())
+		return;
+	obs_source_t *s = obs_get_source_by_uuid(sceneUuid.toUtf8().constData());
+	if (!s)
+		return;
+	if (signal_handler_t *sh = obs_source_get_signal_handler(s)) {
+		for (const char *sig : kSceneSignals)
+			signal_handler_connect(sh, sig, &ObsBridge::sceneSignalCb, this);
+		watchedSceneUuid_ = sceneUuid;
+	}
+	obs_source_release(s);
+}
+
 bool ObsBridge::isMainCanvasScene(const QString &uuid) const
 {
 	obs_source_t *s = obs_get_source_by_uuid(uuid.toUtf8().constData());
@@ -406,6 +640,33 @@ void ObsBridge::switchToScene(const QString &uuid)
 	else
 		obs_frontend_set_current_scene(s);
 	obs_source_release(s);
+}
+
+void ObsBridge::syncBuiltinDockScroll(const char *dockObjectName, const char *viewObjectName, int value,
+				      int maximum) const
+{
+	if (!option("ScrollSync", true))
+		return;
+	auto *mainWin = static_cast<QWidget *>(obs_frontend_get_main_window());
+	if (!mainWin)
+		return;
+
+	QAbstractItemView *targetView = nullptr;
+	if (auto *dockWidget = mainWin->findChild<QDockWidget *>(QString::fromLatin1(dockObjectName)))
+		targetView = dockWidget->findChild<QAbstractItemView *>(QString::fromLatin1(viewObjectName));
+	if (!targetView)
+		targetView = mainWin->findChild<QAbstractItemView *>(QString::fromLatin1(viewObjectName));
+	if (!targetView)
+		return;
+
+	QScrollBar *targetBar = targetView->verticalScrollBar();
+	if (!targetBar || targetBar->maximum() <= 0 || maximum <= 0)
+		return;
+
+	const double ratio = static_cast<double>(value) / static_cast<double>(maximum);
+	const int targetVal = qBound(0, qRound(ratio * static_cast<double>(targetBar->maximum())), targetBar->maximum());
+	if (targetBar->value() != targetVal)
+		targetBar->setValue(targetVal);
 }
 
 bool ObsBridge::option(const char *key, bool def) const

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "obs_bridge.h"
+#include "source_dock.h"
 #include "tree_dock.h"
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -24,6 +25,11 @@ bool obs_module_load(void)
 		delete dock;
 		ObsBridge::destroy();
 		return false;
+	}
+	auto *sourceDock = new SourceDock();
+	if (!obs_frontend_add_dock_by_id("scene_anchor_sources_dock", obs_module_text("SceneAnchor.SourcesDockTitle"),
+					 sourceDock)) {
+		delete sourceDock;
 	}
 	obs_log(LOG_INFO, "plugin loaded successfully (version %s)", PLUGIN_VERSION);
 	return true;
