@@ -530,6 +530,12 @@ TreeDock::TreeDock()
 	connect(b, &ObsBridge::needsRebuild, this, &TreeDock::rebuild, Qt::QueuedConnection);
 	connect(b, &ObsBridge::sceneStateChanged, this, &TreeDock::onSceneStateChanged);
 	connect(view_, &QTreeView::customContextMenuRequested, this, &TreeDock::onContextMenu);
+	connect(view_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int val) {
+		if (rebuilding_)
+			return;
+		QScrollBar *bar = view_->verticalScrollBar();
+		ObsBridge::get()->syncBuiltinDockScroll("scenesDock", "scenes", val, bar->maximum());
+	});
 
 	connect(search_, &QLineEdit::textChanged, this, [this](const QString &t) {
 		proxy_->setFilterFixedString(t);
@@ -1229,6 +1235,10 @@ void TreeDock::onContextMenu(const QPoint &pos)
 			b->setOption(kOptIcons.key, on);
 			rebuild();
 		});
+		QAction *syncScroll = disp->addAction(QString::fromUtf8(obs_module_text("SceneAnchor.Opt.ScrollSync")));
+		syncScroll->setCheckable(true);
+		syncScroll->setChecked(b->option("ScrollSync", true));
+		connect(syncScroll, &QAction::triggered, this, [b](bool on) { b->setOption("ScrollSync", on); });
 	}
 	menu.exec(view_->viewport()->mapToGlobal(pos));
 }

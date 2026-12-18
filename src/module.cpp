@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "obs_bridge.h"
+#include "source_dock.h"
 #include "tree_dock.h"
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -23,6 +24,10 @@ bool obs_module_load(void)
 	auto *dock = new TreeDock();
 	ObsBridge::get()->dock = dock;
 	obs_frontend_add_dock_by_id("scene_anchor_dock", obs_module_text("SceneAnchor.DockTitle"), dock);
+	auto *sourceDock = new SourceDock();
+	ObsBridge::get()->sourceDock = sourceDock;
+	obs_frontend_add_dock_by_id("scene_anchor_sources_dock", obs_module_text("SceneAnchor.SourcesDockTitle"),
+				    sourceDock);
 	return true;
 }
 
